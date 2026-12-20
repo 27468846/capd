@@ -31,20 +31,55 @@ jobs:
           ls -lh capd-*
           sha256sum capd-*
 
+      - name: Pack arm64 for phone
+        run: |
+          mkdir -p pkg
+          cp capd-aarch64-linux-android21 pkg/capd
+          chmod 755 pkg/capd
+          cd pkg && zip -q -9 ../capd-arm64.zip capd
+
       - uses: actions/upload-artifact@v4
         with:
           name: capd-binaries
-          path: capd-*
+          path: |
+            capd-aarch64-linux-android21
+            capd-armv7a-linux-androideabi21
+            capd-x86_64-linux-android21
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capd-arm64-zip
+          path: capd-arm64.zip
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: capd-binaries
+      - uses: actions/download-artifact@v4
+        with:
+          name: capd-arm64-zip
+
+      - name: Rename
+        run: |
+          mv capd-aarch64-linux-android21 capd-arm64
+          mv capd-armv7a-linux-androideabi21 capd-arm32
+          mv capd-x86_64-linux-android21 capd-x86_64
+          sha256sum capd-arm64 capd-arm32 capd-x86_64 capd-arm64.zip
+
       - uses: softprops/action-gh-release@v2
         with:
-          files: capd-*
-          generate_release_notes: true
+          tag_name: v1.0.${{ github.run_number }}
+          name: capd v1.0.${{ github.run_number }}
+          body: |
+            静态编译，免依赖。手机直接用 `capd-arm64`（或下 `capd-arm64.zip`）。
+
+            用法：`./capd --pkg com.tencent.tmgp.sgame --duration 900`
+          files: |
+            capd-arm64
+            capd-arm32
+            capd-x86_64
+            capd-arm64.zip
