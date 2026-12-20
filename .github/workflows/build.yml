@@ -1,0 +1,50 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup NDK r26d
+        run: |
+          curl -sSLo ndk.zip https://dl.google.com/android/repository/android-ndk-r26d-linux.zip
+          unzip -q ndk.zip
+          echo "NDK_DIR=$PWD/android-ndk-r26d" >> $GITHUB_ENV
+
+      - name: Build static binaries
+        run: |
+          set -e
+          export PATH=$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
+          for t in aarch64-linux-android21 armv7a-linux-androideabi21 x86_64-linux-android21; do
+            ${t}-clang++ -std=c++11 -O2 -static -s -o capd-${t} capd.cpp -pthread
+          done
+          ls -lh capd-*
+          sha256sum capd-*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capd-binaries
+          path: capd-*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: capd-binaries
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: capd-*
+          generate_release_notes: true
